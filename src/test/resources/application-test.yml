@@ -1,0 +1,25 @@
+# 테스트 전용 프로필. 외부 서비스(Redis 등) 없이 컨텍스트가 떠야 한다.
+spring:
+  datasource:
+    url: jdbc:h2:mem:showcaseTest;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+
+app:
+  # 테스트 컨텍스트에서 @Scheduled 작업(메타데이터 큐 워커 등)이 Redis를 건드리지 않도록 끈다
+  scheduling:
+    enabled: false
+
+  # src/main/resources/application.yml과 같은 값 유지 (MetadataWorkerPropertiesTest가 검증)
+  metadata:
+    worker:
+      batch-size: 10
+      fixed-delay-ms: 200
+      max-retries: 1
+      max-queue-size: 10000
+      pool:
+        core-size: 4
+        max-size: 16
+        queue-capacity: 1000
+        thread-name-prefix: meta-async-
