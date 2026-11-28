@@ -1,0 +1,14 @@
+services:
+  backend:
+    build: .
+    ports:
+      - "8082:8080"
+    container_name: spring-green
+    volumes:
+      - /home/ec2-user/logs/green:/logs
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    external: true
