@@ -10,6 +10,19 @@ Root(링크를 공유하면 제목·썸네일을 받아 폴더로 정리하는 i
 
 JDK 17이 필요합니다. Redis는 Mockito로, DB는 H2 메모리로 대신해 외부 서비스 없이 180개 테스트가 돕니다. 앱을 직접 띄우려면 `localhost:6379`에 Redis가 있어야 합니다.
 
+## 판단별 코드 위치
+
+각 판단이 코드 어디에 있는지와, 그 판단을 증명하는 테스트입니다. 배경은 아래 절에 있습니다.
+
+| 판단 | 코드 위치 | 여기서 볼 점 | 증명하는 테스트 |
+|---|---|---|---|
+| 병목은 폴링 주기였다 | [MetadataQueueWorker L28–38](src/main/java/root/showcase/metadata/worker/MetadataQueueWorker.java#L28-L38)<br>[application.yml L18](src/main/resources/application.yml#L18) | rightPop(count) 한 번에 꺼내므로 대기 상한은 폴링 주기. 그래서 스레드 대신 1000→200ms | [MetadataQueueWorkerTest L73](src/test/java/root/showcase/metadata/worker/MetadataQueueWorkerTest.java#L73) |
+| 꺼낸 작업은 잃지 않는다 | [MetadataExecutorConfig L34–49](src/main/java/root/showcase/metadata/config/MetadataExecutorConfig.java#L34-L49) | 포화 시 CallerRunsPolicy로 역압하고 꺼낸 작업은 버리지 않음(L46). 잘못된 설정은 부팅 실패 | [MetadataExecutorConfigTest L54](src/test/java/root/showcase/metadata/config/MetadataExecutorConfigTest.java#L54) |
+| 실패해도 done으로 | [MetadataAsyncProcessor L86–137](src/main/java/root/showcase/metadata/worker/MetadataAsyncProcessor.java#L86-L137) | Permanent는 즉시 실패, Transient만 재시도(L97–104). 최종 실패도 URL이 있으면 done 대체 결과(L126–130) | [MetadataAsyncProcessorTest L405](src/test/java/root/showcase/metadata/worker/MetadataAsyncProcessorTest.java#L405) |
+| SSRF는 해석된 IP로 막는다 | [UrlSafetyValidator L57–81](src/main/java/root/showcase/metadata/security/UrlSafetyValidator.java#L57-L81) | 호스트 이름이 아니라 해석된 모든 IP를 비교. 알고 남긴 빈틈: 리다이렉트 대상은 재검사 안 함 | [UrlSafetyValidatorTest L103](src/test/java/root/showcase/metadata/security/UrlSafetyValidatorTest.java#L103) |
+| 배포 실패에도 기존 유지 | [deploy.sh L57–75](deploy/deploy.sh#L57-L75) | 기동·응답 실패면 새 색만 내리고 종료(L57–69), 기존 색은 SIGTERM 후 40초. 테스트는 운영 설정 생성 전 | [워크플로 L39–52 (테스트 게이트)](deploy/github-actions-deploy.yml#L39-L52) |
+| 지표는 버려도 된다 | [RootEventWriter L40–69](src/main/java/root/showcase/statistic/service/RootEventWriter.java#L40-L69) | Redis 중복 확인 동안 DB 커넥션을 잡지 않음. 실행기 포화 시 버리고 경고는 10초에 한 번 | [RootEventWriterConnectionTest L66](src/test/java/root/showcase/statistic/service/RootEventWriterConnectionTest.java#L66) |
+
 ## 1. 병목은 스레드가 아니라 폴링 주기였다
 
 `root.showcase.metadata.worker` · `root.showcase.metadata.config`
